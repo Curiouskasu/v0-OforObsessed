@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sphere Projection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 300;
+            background-color: white;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+    <script>
+        let uploadedImg;
+        let rotationX = 0;
+        let rotationY = 0;
+        let targetRotationX = 0;
+        let targetRotationY = 0;
+        let cameraDistance = 600;
+        let targetCameraDistance = 600;
+        const minCameraDistance = 350; // Minimum distance to stay outside sphere
+        const maxCameraDistance = 1200; // Maximum zoom out distance
+        const sphereRadius = 300;
+        
+        let lastTouchDistance = 0;
+        let lastTouchY = 0;
+        let isTrackpadGesture = false;
+
+        function preload() {
+            uploadedImg = loadImage('public/uploaded-image.jpeg');
+        }
+
+        function setup() {
+            let canvas = createCanvas(windowWidth, windowHeight, WEBGL);
+            canvas.parent('canvas-container');
+            textureMode(NORMAL);
+            
+            canvas.canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+            canvas.canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+            canvas.canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+            canvas.canvas.addEventListener('wheel', handleWheel, { passive: false });
+        }
+
+        function draw() {
+            background(255, 255, 255);
+
+            rotationX = lerp(rotationX, targetRotationX, 0.05);
+            rotationY = lerp(rotationY, targetRotationY, 0.05);
+            cameraDistance = lerp(cameraDistance, targetCameraDistance, 0.08);
+
+            camera(0, 0, cameraDistance, 0, 0, 0, 0, 1, 0);
+            perspective(PI / 2.5, width / height, 0.1, 2000);
+
+            rotateX(rotationX);
+            rotateY(rotationY);
+
+            ambientLight(80);
+            directionalLight(255, 255, 255, -0.5, 0.5, -1);
+
+            push();
+            fill(246, 151, 140); // #f6978c color
+            noStroke();
+            sphere(sphereRadius, 64, 64);
+            pop();
+
+            push();
+            texture(uploadedImg);
+            noStroke();
+            sphere(sphereRadius + 0.5, 64, 64);
+            pop();
+        }
+
+        function mouseMoved() {
+            if (mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height) {
+                const centerX = width / 2;
+                const centerY = height / 2;
+
+                const mouseXFromCenter = (mouseX - centerX) / centerX;
+                const mouseYFromCenter = (mouseY - centerY) / centerY;
+
+                targetRotationY = mouseXFromCenter * PI * 0.8;
+                targetRotationX = -mouseYFromCenter * PI * 0.8;
+            }
+        }
+
+        function handleWheel(event) {
+            event.preventDefault();
+            
+            // Detect trackpad vs mouse wheel
+            const isTrackpad = Math.abs(event.deltaY) < 50 && event.deltaMode === 0;
+            const zoomSpeed = isTrackpad ? 2 : 30;
+            
+            targetCameraDistance += event.deltaY * zoomSpeed;
+            targetCameraDistance = constrain(targetCameraDistance, minCameraDistance, maxCameraDistance);
+            return false;
+        }
+
+        function mouseWheel(event) {
+            return handleWheel(event);
+        }
+
+        function handleTouchStart(event) {
+            if (event.touches.length === 2) {
+                isTrackpadGesture = true;
+                const touch1 = event.touches[0];
+                const touch2 = event.touches[1];
+                lastTouchDistance = Math.hypot(
+                    touch2.clientX - touch1.clientX,
+                    touch2.clientY - touch1.clientY
+                );
+                lastTouchY = (touch1.clientY + touch2.clientY) / 2;
+                event.preventDefault();
+            }
+        }
+
+        function handleTouchMove(event) {
+            if (event.touches.length === 2 && isTrackpadGesture) {
+                const touch1 = event.touches[0];
+                const touch2 = event.touches[1];
+                const currentDistance = Math.hypot(
+                    touch2.clientX - touch1.clientX,
+                    touch2.clientY - touch1.clientY
+                );
+                const currentY = (touch1.clientY + touch2.clientY) / 2;
+                
+                // Pinch zoom
+                const distanceDelta = currentDistance - lastTouchDistance;
+                targetCameraDistance -= distanceDelta * 2;
+                
+                // Two-finger drag zoom (up/down)
+                const yDelta = currentY - lastTouchY;
+                targetCameraDistance += yDelta * 3;
+                
+                targetCameraDistance = constrain(targetCameraDistance, minCameraDistance, maxCameraDistance);
+                
+                lastTouchDistance = currentDistance;
+                lastTouchY = currentY;
+                event.preventDefault();
+            }
+        }
+
+        function handleTouchEnd(event) {
+            if (event.touches.length < 2) {
+                isTrackpadGesture = false;
+            }
+        }
+
+        function windowResized() {
+            resizeCanvas(windowWidth, windowHeight);
+        }
+    </script>
+</body>
+</html>
